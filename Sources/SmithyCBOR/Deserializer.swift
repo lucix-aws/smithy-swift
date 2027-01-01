@@ -24,6 +24,12 @@ import struct SmithySerialization.SerializerError
 @_spi(SchemaBasedSerde)
 import protocol SmithySerialization.ShapeDeserializer
 
+/// Upper bound on the capacity reserved up front for a definite-length container.
+///
+/// The element count comes from the response, so it is not trusted for a large allocation.
+/// Containers with more elements than this still decode; they grow as elements are added.
+private let maxReservedCapacity = 256
+
 @_spi(SchemaBasedSerde)
 public class Deserializer: ShapeDeserializer {
     let decoder: CBORDecoder
@@ -380,6 +386,7 @@ public class Deserializer: ShapeDeserializer {
             // pop the indef_break
             _ = try decoder.popNext()
         case .array_start(let count):
+            list.reserveCapacity(min(count, maxReservedCapacity))
             for _ in 0..<count {
                 do {
                     let nextElement = try consumer(self)
@@ -426,6 +433,7 @@ public class Deserializer: ShapeDeserializer {
                 next = try decoder.popNext()
             }
         case .map_start(let count):
+            map.reserveCapacity(min(count, maxReservedCapacity))
             for _ in 0..<count {
                 let next = try decoder.popNext()
                 guard case .text(let key) = next else {
