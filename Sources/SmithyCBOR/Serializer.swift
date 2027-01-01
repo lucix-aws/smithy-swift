@@ -23,24 +23,22 @@ import typealias SmithySerialization.WriteValueConsumer
 
 @_spi(SchemaBasedSerde)
 public final class Serializer: ShapeSerializer {
-    let encoder: CBOREncoder
+    private var writer = CBORWriter()
 
-    public init() throws {
-        self.encoder = try CBOREncoder()
-    }
+    public init() throws {}
 
     // MARK: - ShapeSerializer conformance
 
     public func writeStruct<S: SerializableStruct>(_ schema: Schema, _ value: S) throws {
         writeMember(schema: schema)
-        encoder.encode(.indef_map_start)
+        writer.writeIndefiniteMapStart()
         try value.serializeMembers(schema, self)
-        encoder.encode(.indef_break)
+        writer.writeBreak()
     }
 
     public func writeList<E>(_ schema: Schema, _ value: [E], _ consumer: WriteValueConsumer<E>) throws {
         writeMember(schema: schema)
-        encoder.encode(.array_start(value.count))
+        writer.writeArrayStart(value.count)
         for element in value {
             try consumer(element, self)
         }
@@ -48,78 +46,83 @@ public final class Serializer: ShapeSerializer {
 
     public func writeMap<V>(_ schema: Schema, _ value: [String: V], _ consumer: WriteValueConsumer<V>) throws {
         writeMember(schema: schema)
-        encoder.encode(.map_start(value.count))
+        writer.writeMapStart(value.count)
         for (key, value) in value {
-            encoder.encode(.text(key))
+            writer.writeText(key)
             try consumer(value, self)
         }
     }
 
     public func writeBoolean(_ schema: Schema, _ value: Bool) throws {
         writeMember(schema: schema)
-        encoder.encode(.bool(value))
+        writer.writeBool(value)
     }
 
     public func writeByte(_ schema: Schema, _ value: Int8) throws {
         writeMember(schema: schema)
-        encoder.encode(.int(Int64(value)))
+        writer.writeInt(Int64(value))
     }
 
     public func writeShort(_ schema: Schema, _ value: Int16) throws {
         writeMember(schema: schema)
-        encoder.encode(.int(Int64(value)))
+        writer.writeInt(Int64(value))
     }
 
     public func writeInteger(_ schema: Schema, _ value: Int32) throws {
         writeMember(schema: schema)
-        encoder.encode(.int(Int64(value)))
+        writer.writeInt(Int64(value))
     }
 
     public func writeLong(_ schema: Schema, _ value: Int64) throws {
         writeMember(schema: schema)
-        encoder.encode(.int(Int64(value)))
+        writer.writeInt(value)
     }
 
     public func writeFloat(_ schema: Schema, _ value: Float) throws {
         writeMember(schema: schema)
-        encoder.encode(.double(Double(value)))
+        writer.writeDouble(Double(value))
     }
 
     public func writeDouble(_ schema: Schema, _ value: Double) throws {
         writeMember(schema: schema)
-        encoder.encode(.double(value))
+        writer.writeDouble(value)
     }
 
     public func writeBigInteger(_ schema: Schema, _ value: BigInteger) throws {
         let crtValue = try value.crt()
-        writeMember(schema: schema)
+        let encoder = try CBOREncoder()
         encoder.encode(.bigInteger(crtValue))
+        writeMember(schema: schema)
+        writer.writeRaw(encoder.getEncoded())
     }
 
     public func writeBigDecimal(_ schema: Schema, _ value: BigDecimal) throws {
         let crtValue = try value.crt()
-        writeMember(schema: schema)
+        let encoder = try CBOREncoder()
         encoder.encode(.bigDecimal(crtValue))
+        writeMember(schema: schema)
+        writer.writeRaw(encoder.getEncoded())
     }
 
     public func writeString(_ schema: Schema, _ value: String) throws {
         writeMember(schema: schema)
-        encoder.encode(.text(value))
+        writer.writeText(value)
     }
 
     public func writeBlob(_ schema: Schema, _ value: Data) throws {
         writeMember(schema: schema)
-        encoder.encode(.bytes(value))
+        writer.writeBytes(value)
     }
 
     public func writeTimestamp(_ schema: Schema, _ value: Date) throws {
         writeMember(schema: schema)
-        encoder.encode(.date(value))
+        writer.writeTag(1)
+        writer.writeDouble(value.timeIntervalSince1970)
     }
 
     public func writeNull(_ schema: Schema) throws {
         writeMember(schema: schema)
-        encoder.encode(.null)
+        writer.writeNull()
     }
 
     public func writeDocument(_ schema: Schema, _ value: any SmithyDocument) throws {
@@ -127,8 +130,7 @@ public final class Serializer: ShapeSerializer {
     }
 
     public var data: Data? {
-        let encoded = Data(encoder.getEncoded())
-        return !encoded.isEmpty ? encoded : nil
+        writer.bytes.isEmpty ? nil : Data(writer.bytes)
     }
 
     public var mediaType: String? { "application/cbor" }
@@ -137,6 +139,6 @@ public final class Serializer: ShapeSerializer {
 
     private func writeMember(schema: Schema) {
         guard let memberName = schema.memberName else { return }
-        encoder.encode(.text(memberName))
+        writer.writeText(memberName)
     }
 }
