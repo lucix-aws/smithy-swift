@@ -130,10 +130,11 @@ private let imfGMTSuffix = Array(" GMT".utf8)
 ///
 /// Returns `nil` for any other string, including one whose day name doesn't match its date, so that the
 /// `DateFormatter` decides how to read it.  Before 1600, Foundation's Gregorian calendar switches to the Julian
-/// calendar.
-func imfFixdateSecondsSince1970(_ string: String) -> Int? {
+/// calendar.  `Int64` because `Int` is 32 bits on watchOS arm64_32 and cannot hold dates after
+/// 2038-01-19T03:14:07Z.
+func imfFixdateSecondsSince1970(_ string: String) -> Int64? {
     var string = string
-    return string.withUTF8 { bytes -> Int? in
+    return string.withUTF8 { bytes -> Int64? in
         // Every index read below is less than 29.
         guard bytes.count == 29 else { return nil }
         func number(at index: Int, count: Int) -> Int? {
@@ -164,7 +165,7 @@ func imfFixdateSecondsSince1970(_ string: String) -> Int? {
         let days = RFC3339DateTime.daysSince1970(year: year, month: month, day: day)
         // 1970-01-01 was a Thursday.
         guard ((days + 4) % 7 + 7) % 7 == weekday else { return nil }
-        return days * 86400 + hour * 3600 + minute * 60 + second
+        return Int64(days) * 86_400 + Int64(hour * 3600 + minute * 60 + second)
     }
 }
 

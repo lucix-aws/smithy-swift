@@ -55,6 +55,17 @@ final class IMFFixdateParsingTests: XCTestCase {
         )
     }
 
+    /// The seconds are `Int64` so that dates past 2038 don't overflow where `Int` is 32 bits (watchOS arm64_32).
+    func test_secondsBeyondInt32() {
+        let seconds: Int64? = imfFixdateSecondsSince1970("Thu, 31 Dec 2099 23:59:59 GMT")
+        XCTAssertEqual(seconds, 4_102_444_799)
+        XCTAssertGreaterThan(seconds ?? 0, Int64(Int32.max))
+        XCTAssertEqual(
+            Date(rfc5322String: "Tue, 19 Jan 2038 03:14:08 GMT"), Date(timeIntervalSince1970: 2_147_483_648)
+        )
+        XCTAssertEqual(imfFixdateSecondsSince1970("Fri, 13 Dec 1901 20:45:51 GMT"), -2_147_483_649)
+    }
+
     /// Strings outside the strict format, including those of the wrong length, are left to the `DateFormatter`.
     func test_otherStrings_areLeftToDateFormatter() {
         let strings = [
