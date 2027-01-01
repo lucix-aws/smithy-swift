@@ -11,7 +11,7 @@ import class Foundation.NSNull
 import class Foundation.NSNumber
 import struct SmithySerialization.SerializerError
 
-indirect enum JSONValue: Equatable {
+enum JSONValue: Equatable {
     case object([String: JSONValue])
     case list([JSONValue])
     case bool(Bool)
