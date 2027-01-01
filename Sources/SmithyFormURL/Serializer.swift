@@ -126,12 +126,14 @@ public final class Serializer: ShapeSerializer {
         }
 
         // Write each element with a key ending in its 1-based index.
+        // Elements are read by Int index, since this method is not specialized for `E`, and
+        // `enumerated()` would then instantiate generic iterator metadata for every element.
         let savedElementKey = elementKey
-        for (index, element) in value.enumerated() {
+        for index in 0..<value.count {
             elementKey = base
             elementKey.append(Self.dot)
             elementKey.append(contentsOf: String(index + 1).utf8)
-            try consumer(element, self)
+            try consumer(value[index], self)
         }
         elementKey = savedElementKey
     }
