@@ -24,8 +24,9 @@ struct RFC3339DateTime {
     /// The whole seconds since the Unix epoch, for a UTC (`Z`) date-time in the years 1600 through 9999.
     ///
     /// `nil` for other date-times, which must be converted by a calendar.  Before 1600, Foundation's
-    /// Gregorian calendar switches to the Julian calendar, so those dates are left to it.
-    let utcWholeSecondsSince1970: Int?
+    /// Gregorian calendar switches to the Julian calendar, so those dates are left to it.  `Int64` because
+    /// `Int` is 32 bits on watchOS arm64_32 and cannot hold dates after 2038-01-19T03:14:07Z.
+    let utcWholeSecondsSince1970: Int64?
 
     init?(_ string: String) {
         var utf8String = string
@@ -55,7 +56,7 @@ struct RFC3339DateTime {
     /// since the epoch when `utcWholeSecondsSince1970` can be set, or `nil` if the string is not a valid date-time.
     private static func validate(
         _ bytes: UnsafeBufferPointer<UInt8>
-    ) -> (offsetStart: Int, milliseconds: Int, utcWholeSeconds: Int?)? {
+    ) -> (offsetStart: Int, milliseconds: Int, utcWholeSeconds: Int64?)? {
         // Shortest valid string is "YYYY-MM-DDTHH:MM:SSZ"
         guard bytes.count >= 20 else { return nil }
 
@@ -101,13 +102,13 @@ struct RFC3339DateTime {
 
         // Offset: "Z" or "z", or "+HH:MM" or "-HH:MM", which must end the string
         guard index < bytes.count else { return nil }
-        var utcWholeSeconds: Int?
+        var utcWholeSeconds: Int64?
         switch bytes[index] {
         case UInt8(ascii: "Z"), UInt8(ascii: "z"):
             guard bytes.count == index + 1 else { return nil }
             if bytes[index] == UInt8(ascii: "Z"), year >= 1600 {
                 let days = daysSince1970(year: year, month: month, day: day)
-                utcWholeSeconds = days * 86400 + hour * 3600 + minute * 60 + second
+                utcWholeSeconds = Int64(days) * 86_400 + Int64(hour * 3600 + minute * 60 + second)
             }
         case UInt8(ascii: "+"), UInt8(ascii: "-"):
             guard bytes.count == index + 6,

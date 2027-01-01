@@ -83,4 +83,13 @@ final class RFC3339UTCParsingTests: XCTestCase {
         XCTAssertEqual(RFC3339DateTime("9999-12-31T23:59:59Z")?.utcWholeSecondsSince1970, 253_402_300_799)
         XCTAssertEqual(Date(iso8601String: "2021-01-01T00:00:00.250Z"), Date(timeIntervalSince1970: 1_609_459_200.25))
     }
+
+    /// The seconds are `Int64` so that dates past 2038 don't overflow where `Int` is 32 bits (watchOS arm64_32).
+    func test_utcDateTime_secondsBeyondInt32() {
+        let seconds: Int64? = RFC3339DateTime("2099-01-01T00:00:00Z")?.utcWholeSecondsSince1970
+        XCTAssertEqual(seconds, 4_070_908_800)
+        XCTAssertGreaterThan(seconds ?? 0, Int64(Int32.max))
+        XCTAssertEqual(Date(iso8601String: "2038-01-19T03:14:08Z"), Date(timeIntervalSince1970: 2_147_483_648))
+        XCTAssertEqual(Date(iso8601String: "1901-12-13T20:45:51Z"), Date(timeIntervalSince1970: -2_147_483_649))
+    }
 }
