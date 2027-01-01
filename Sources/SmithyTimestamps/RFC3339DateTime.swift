@@ -122,7 +122,7 @@ struct RFC3339DateTime {
         return (offsetStart, milliseconds, utcWholeSeconds)
     }
 
-    private static func daysInMonth(_ month: Int, year: Int) -> Int {
+    static func daysInMonth(_ month: Int, year: Int) -> Int {
         switch month {
         case 2:
             let isLeapYear = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
@@ -137,7 +137,7 @@ struct RFC3339DateTime {
     /// The number of days from 1970-01-01 to a date in the proleptic Gregorian calendar, for a non-negative year.
     ///
     /// http://howardhinnant.github.io/date_algorithms.html#days_from_civil
-    private static func daysSince1970(year: Int, month: Int, day: Int) -> Int {
+    static func daysSince1970(year: Int, month: Int, day: Int) -> Int {
         let marchYear = month <= 2 ? year - 1 : year
         let era = marchYear / 400
         let yearOfEra = marchYear - era * 400

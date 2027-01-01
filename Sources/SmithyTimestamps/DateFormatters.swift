@@ -76,6 +76,10 @@ extension Date {
     /// The date is rounded to milliseconds so the same instant parsed from date-time & http-date compares equal.
     /// Returns `nil` if the string is not a valid IMF-fixdate.
     init?(rfc5322String string: String) {
+        if let seconds = imfFixdateSecondsSince1970(string) {
+            self = Date(timeIntervalSince1970: Double(seconds))
+            return
+        }
         guard let date = Date(
             from: string,
             formatters: [
@@ -118,6 +122,51 @@ extension Date {
 private let imfDayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map { Array($0.utf8) }
 private let imfMonthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
     .map { Array($0.utf8) }
+
+private let imfGMTSuffix = Array(" GMT".utf8)
+
+/// The whole seconds since the Unix epoch of a string that is exactly a whole-second IMF-fixdate in the `GMT`
+/// zone, i.e. `Tue, 29 Apr 2014 18:30:38 GMT`, in the years 1600 through 9999.
+///
+/// Returns `nil` for any other string, including one whose day name doesn't match its date, so that the
+/// `DateFormatter` decides how to read it.  Before 1600, Foundation's Gregorian calendar switches to the Julian
+/// calendar.
+func imfFixdateSecondsSince1970(_ string: String) -> Int? {
+    var string = string
+    return string.withUTF8 { bytes -> Int? in
+        // Every index read below is less than 29.
+        guard bytes.count == 29 else { return nil }
+        func number(at index: Int, count: Int) -> Int? {
+            var value = 0
+            for i in index..<(index + count) {
+                let digit = Int(bytes[i]) - 0x30
+                guard (0...9).contains(digit) else { return nil }
+                value = value * 10 + digit
+            }
+            return value
+        }
+        func matches(_ expected: [UInt8], at index: Int) -> Bool {
+            expected.indices.allSatisfy { bytes[index + $0] == expected[$0] }
+        }
+        guard let weekday = imfDayNames.firstIndex(where: { matches($0, at: 0) }),
+              bytes[3] == UInt8(ascii: ","), bytes[4] == UInt8(ascii: " "),
+              let day = number(at: 5, count: 2), bytes[7] == UInt8(ascii: " "),
+              let monthIndex = imfMonthNames.firstIndex(where: { matches($0, at: 8) }), bytes[11] == UInt8(ascii: " "),
+              let year = number(at: 12, count: 4), bytes[16] == UInt8(ascii: " "),
+              let hour = number(at: 17, count: 2), bytes[19] == UInt8(ascii: ":"),
+              let minute = number(at: 20, count: 2), bytes[22] == UInt8(ascii: ":"),
+              let second = number(at: 23, count: 2), matches(imfGMTSuffix, at: 25)
+        else { return nil }
+        let month = monthIndex + 1
+        guard year >= 1600, (1...RFC3339DateTime.daysInMonth(month, year: year)).contains(day),
+              (0...23).contains(hour), (0...59).contains(minute), (0...59).contains(second)
+        else { return nil }
+        let days = RFC3339DateTime.daysSince1970(year: year, month: month, day: day)
+        // 1970-01-01 was a Thursday.
+        guard ((days + 4) % 7 + 7) % 7 == weekday else { return nil }
+        return days * 86400 + hour * 3600 + minute * 60 + second
+    }
+}
 
 /// Formats a date with whole seconds as an IMF-fixdate, i.e. `Tue, 29 Apr 2014 18:30:38 GMT`, without a
 /// `DateFormatter`.
