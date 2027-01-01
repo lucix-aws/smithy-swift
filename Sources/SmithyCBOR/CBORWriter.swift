@@ -33,7 +33,7 @@ struct CBORWriter {
 
     mutating func writeBytes(_ value: Data) {
         writeHead(major: 2, UInt64(value.count))
-        bytes.append(contentsOf: value)
+        value.withUnsafeBytes { bytes.append(contentsOf: $0) }
     }
 
     mutating func writeArrayStart(_ count: Int) {
