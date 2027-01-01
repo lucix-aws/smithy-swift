@@ -191,13 +191,14 @@ public final class Serializer: ShapeSerializer {
         // escaping, so they are copied through verbatim by the default case.
         // Open and close the string with double quotes.
         _data.append(Self.doubleQuote)
-        let utf8view = value.utf8
-        var copyStartIndex = utf8view.startIndex
-        for index in utf8view.indices {
-            let byte = utf8view[index]
-            if byte < 32 || byte == Self.doubleQuote || byte == Self.backslash {
-                _data.append(contentsOf: utf8view[copyStartIndex..<index])
-                copyStartIndex = utf8view.index(after: index)
+        var value = value
+        value.withUTF8 { utf8 in
+            var copyStartIndex = 0
+            for index in 0..<utf8.count {
+                let byte = utf8[index]
+                guard byte < 32 || byte == Self.doubleQuote || byte == Self.backslash else { continue }
+                _data.append(contentsOf: UnsafeBufferPointer(rebasing: utf8[copyStartIndex..<index]))
+                copyStartIndex = index + 1
                 switch byte {
                 case Self.doubleQuote:
                     _data.append(contentsOf: [Self.backslash, Self.doubleQuote])
@@ -227,8 +228,8 @@ public final class Serializer: ShapeSerializer {
                     break
                 }
             }
+            _data.append(contentsOf: UnsafeBufferPointer(rebasing: utf8[copyStartIndex..<utf8.count]))
         }
-        _data.append(contentsOf: value.utf8[copyStartIndex..<utf8view.endIndex])
         _data.append(Self.doubleQuote)
     }
 
