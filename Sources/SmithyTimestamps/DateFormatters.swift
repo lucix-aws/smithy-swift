@@ -109,7 +109,70 @@ extension Date {
     }
     /// Returns a string representation of the date in the  IMF-fixdate, without fractional seconds, format in RFC 7231#section-7.1.1.1 (for example, Tue, 29 Apr 2014 18:30:38 GMT)
     func rfc5322WithoutFractionalSeconds() -> String {
+        if let string = imfFixdate(self) { return string }
         let formatter = DateFormatter.rfc5322WithoutFractionalSeconds
         return formatter.string(from: self)
     }
+}
+
+private let imfDayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map { Array($0.utf8) }
+private let imfMonthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    .map { Array($0.utf8) }
+
+/// Formats a date with whole seconds as an IMF-fixdate, i.e. `Tue, 29 Apr 2014 18:30:38 GMT`, without a
+/// `DateFormatter`.
+///
+/// Returns `nil` for a date with fractional seconds, or before 1970 or in the last minute of 9999, where the
+/// formatter writes the time zone as `GMT+0` because ICU maps UTC to the `GMT` metazone only in between.
+private func imfFixdate(_ date: Date) -> String? {
+    let interval = date.timeIntervalSince1970
+    // 9999-12-31T23:59:00Z
+    guard interval >= 0, interval < 253_402_300_740, interval == interval.rounded(.down) else {
+        return nil
+    }
+    let seconds = Int64(interval)
+    let days = seconds / 86_400
+    let second = seconds % 86_400
+
+    // Civil date from days since 1970-01-01, per http://howardhinnant.github.io/date_algorithms.html#civil_from_days
+    // Days are shifted to count from 0000-03-01, so that a leap day is the last day of its year.
+    // The date range above keeps every value here non-negative.
+    let dayNumber = days + 719_468
+    let era = dayNumber / 146_097
+    let dayOfEra = dayNumber - era * 146_097
+    let yearOfEra = (dayOfEra - dayOfEra / 1460 + dayOfEra / 36524 - dayOfEra / 146_096) / 365
+    let dayOfYear = dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100)
+    let shiftedMonth = (5 * dayOfYear + 2) / 153
+    let day = dayOfYear - (153 * shiftedMonth + 2) / 5 + 1
+    let month = shiftedMonth < 10 ? shiftedMonth + 3 : shiftedMonth - 9
+    let year = yearOfEra + era * 400 + (month <= 2 ? 1 : 0)
+    // 1970-01-01 was a Thursday.
+    let weekday = Int((days + 4) % 7)
+
+    var bytes = [UInt8]()
+    bytes.reserveCapacity(29)
+    func appendDigits(_ value: Int64, count: Int) {
+        var divisor: Int64 = 1
+        for _ in 1..<count { divisor *= 10 }
+        while divisor > 0 {
+            bytes.append(UInt8(ascii: "0") + UInt8(value / divisor % 10))
+            divisor /= 10
+        }
+    }
+    bytes.append(contentsOf: imfDayNames[weekday])
+    bytes.append(contentsOf: ", ".utf8)
+    appendDigits(day, count: 2)
+    bytes.append(UInt8(ascii: " "))
+    bytes.append(contentsOf: imfMonthNames[Int(month) - 1])
+    bytes.append(UInt8(ascii: " "))
+    appendDigits(year, count: 4)
+    bytes.append(UInt8(ascii: " "))
+    appendDigits(second / 3600, count: 2)
+    bytes.append(UInt8(ascii: ":"))
+    appendDigits(second / 60 % 60, count: 2)
+    bytes.append(UInt8(ascii: ":"))
+    appendDigits(second % 60, count: 2)
+    bytes.append(contentsOf: " GMT".utf8)
+    // swiftlint:disable:next optional_data_string_conversion
+    return String(decoding: bytes, as: UTF8.self)
 }
