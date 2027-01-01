@@ -175,7 +175,7 @@ private struct RequestBindingMultiplexer: InterceptingSerializer {
             self.bodySerializer = nil
             self.payloadSerializer = HTTPPayloadSerializer(codec: codec)
         } else {
-            self.bodySerializer = try codec.makeSerializer()
+            self.bodySerializer = bindingsExtension.hasBodyBinding ? try codec.makeSerializer() : nil
             self.payloadSerializer = nil
         }
         self.noOpSerializer = NoOpSerializer()
