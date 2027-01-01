@@ -13,25 +13,37 @@
 ///
 /// https://www.rfc-editor.org/rfc/rfc3339#section-5.6
 struct RFC3339DateTime {
-    /// The validated string with any fractional seconds removed.
-    let wholeSecondsString: String
+    private let string: String
+
+    /// The position where the offset begins.
+    private let offsetStart: Int
 
     /// The fractional seconds, truncated to whole milliseconds, in `0...999`.
     let milliseconds: Int
 
+    /// The whole seconds since the Unix epoch, for a UTC (`Z`) date-time in the years 1600 through 9999.
+    ///
+    /// `nil` for other date-times, which must be converted by a calendar.  Before 1600, Foundation's
+    /// Gregorian calendar switches to the Julian calendar, so those dates are left to it.
+    let utcWholeSecondsSince1970: Int?
+
     init?(_ string: String) {
         var utf8String = string
-        guard let (offsetStart, milliseconds) = utf8String.withUTF8({ Self.validate($0) }) else { return nil }
-        if offsetStart == Self.fractionStart {
-            self.wholeSecondsString = string
-        } else {
-            // A validated string is all ASCII, so UTF-8 offsets are character offsets.
-            let utf8 = string.utf8
-            let fractionIndex = utf8.index(utf8.startIndex, offsetBy: Self.fractionStart)
-            let offsetIndex = utf8.index(utf8.startIndex, offsetBy: offsetStart)
-            self.wholeSecondsString = String(string[..<fractionIndex] + string[offsetIndex...])
-        }
-        self.milliseconds = milliseconds
+        guard let fields = utf8String.withUTF8({ Self.validate($0) }) else { return nil }
+        self.string = string
+        self.offsetStart = fields.offsetStart
+        self.milliseconds = fields.milliseconds
+        self.utcWholeSecondsSince1970 = fields.utcWholeSeconds
+    }
+
+    /// The validated string with any fractional seconds removed.
+    var wholeSecondsString: String {
+        guard offsetStart != Self.fractionStart else { return string }
+        // A validated string is all ASCII, so UTF-8 offsets are character offsets.
+        let utf8 = string.utf8
+        let fractionIndex = utf8.index(utf8.startIndex, offsetBy: Self.fractionStart)
+        let offsetIndex = utf8.index(utf8.startIndex, offsetBy: offsetStart)
+        return String(string[..<fractionIndex] + string[offsetIndex...])
     }
 
     /// The position immediately after the whole seconds, where fractional seconds or the offset begin.
@@ -39,9 +51,11 @@ struct RFC3339DateTime {
 
     /// Validates the string's UTF-8 bytes.
     ///
-    /// Returns the position where the offset begins and the truncated milliseconds,
-    /// or `nil` if the string is not a valid date-time.
-    private static func validate(_ bytes: UnsafeBufferPointer<UInt8>) -> (offsetStart: Int, milliseconds: Int)? {
+    /// Returns the position where the offset begins, the truncated milliseconds, and the UTC whole seconds
+    /// since the epoch when `utcWholeSecondsSince1970` can be set, or `nil` if the string is not a valid date-time.
+    private static func validate(
+        _ bytes: UnsafeBufferPointer<UInt8>
+    ) -> (offsetStart: Int, milliseconds: Int, utcWholeSeconds: Int?)? {
         // Shortest valid string is "YYYY-MM-DDTHH:MM:SSZ"
         guard bytes.count >= 20 else { return nil }
 
@@ -87,9 +101,14 @@ struct RFC3339DateTime {
 
         // Offset: "Z" or "z", or "+HH:MM" or "-HH:MM", which must end the string
         guard index < bytes.count else { return nil }
+        var utcWholeSeconds: Int?
         switch bytes[index] {
         case UInt8(ascii: "Z"), UInt8(ascii: "z"):
             guard bytes.count == index + 1 else { return nil }
+            if bytes[index] == UInt8(ascii: "Z"), year >= 1600 {
+                let days = daysSince1970(year: year, month: month, day: day)
+                utcWholeSeconds = days * 86400 + hour * 3600 + minute * 60 + second
+            }
         case UInt8(ascii: "+"), UInt8(ascii: "-"):
             guard bytes.count == index + 6,
                   let offsetHour = number(at: index + 1, count: 2), bytes[index + 3] == UInt8(ascii: ":"),
@@ -100,7 +119,7 @@ struct RFC3339DateTime {
             return nil
         }
 
-        return (offsetStart, milliseconds)
+        return (offsetStart, milliseconds, utcWholeSeconds)
     }
 
     private static func daysInMonth(_ month: Int, year: Int) -> Int {
@@ -113,5 +132,17 @@ struct RFC3339DateTime {
         default:
             return 31
         }
+    }
+
+    /// The number of days from 1970-01-01 to a date in the proleptic Gregorian calendar, for a non-negative year.
+    ///
+    /// http://howardhinnant.github.io/date_algorithms.html#days_from_civil
+    private static func daysSince1970(year: Int, month: Int, day: Int) -> Int {
+        let marchYear = month <= 2 ? year - 1 : year
+        let era = marchYear / 400
+        let yearOfEra = marchYear - era * 400
+        let dayOfYear = (153 * ((month + 9) % 12) + 2) / 5 + day - 1
+        let dayOfEra = yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear
+        return era * 146_097 + dayOfEra - 719_468
     }
 }

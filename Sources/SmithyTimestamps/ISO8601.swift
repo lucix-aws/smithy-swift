@@ -72,6 +72,10 @@ extension Date {
         // into the next unit (i.e. February 30 becomes March 2), so validate the string first.
         guard let dateTime = RFC3339DateTime(string) else { return nil }
         if #available(macOS 12.0, *) {
+            if let wholeSeconds = dateTime.utcWholeSecondsSince1970 {
+                self.init(timeIntervalSince1970: (Double(wholeSeconds) * 1000 + Double(dateTime.milliseconds)) / 1000)
+                return
+            }
             // Parse the string with fractional seconds removed, then add the milliseconds exactly.
             guard let wholeSeconds = try? Date.ISO8601FormatStyle.iso8601WithoutFractionalSeconds.parse(
                 dateTime.wholeSecondsString
