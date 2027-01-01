@@ -578,7 +578,8 @@ public final class Deserializer: ShapeDeserializer {
     /// which Swift also parses but are not valid in Smithy XML, and values too large to represent.
     private static func finiteFloatingPoint<T: BinaryFloatingPoint & LosslessStringConvertible>(_ text: String) -> T? {
         guard text.first.map({ $0.isNumber || $0 == "-" || $0 == "+" || $0 == "." }) == true,
-              !text.contains("x"), !text.contains("X"), let value = T(text), value.isFinite else { return nil }
+              !text.utf8.contains(where: { $0 == UInt8(ascii: "x") || $0 == UInt8(ascii: "X") }),
+              let value = T(text), value.isFinite else { return nil }
         return value
     }
 }
